@@ -11,129 +11,76 @@ using namespace std;
 
 const int MAX_N = 3e5+1;
 using ll = long long;
-
-struct SegmentTree{
-	int n = MAX_N-1;
-	int B[4*MAX_N];
-	
-	int query(int v, int tl, int tr, int l, int r){
-		if (tr < l || r < tl) return 0;
-		if (l <= tl && tr <= r) return B[v];
-		int tm = (tl+tr)/2;
-		return query(2*v, tl, tm, l, r) + query(2*v+1, tm+1, tr, l, r);
-	}
-	
-	int makeQuery(int r){ return query(1, 0, n-1, 0, r);}
-	
-	void update(int v, int l, int r, int pos, int x){
-		if (l == r) B[v] += x;
-		else {
-			int m = (l+r)/2;
-			if (pos <= m) update(2*v, l, m, pos, x);
-			else update(2*v+1, m+1, r, pos, x);
-			B[v] = B[2*v] + B[2*v+1];
-		}
-	}
-	
-	void makeUpdate(int pos, int x){ update(1, 0, n-1, pos, x);}
-} T;
+using vb = vector<bool>;
 
 struct Point{
 	int x = 0, y = 0, z = 0, w = 0;
 	int id = -1;
 	int isQuery = 0, isPoint = 0;
-	bool isUsablePoint() { return isPoint == 2 && isQuery == 0; }
-	bool isUsableQuery() { return isQuery == 2 && isPoint == 0; }
+	bool isUsablePoint() { return isPoint == 1 && isQuery == 0; }
+	bool isUsableQuery() { return isQuery == 1 && isPoint == 0; }
 };
 
-ostream & operator <<(ostream &os, const Point &P){
-	cout << "{x:" << P.x << ", ";
-	cout << "y:" << P.y << ", ";
-	cout << "z:" << P.z << ", ";
-	cout << "w:" << P.w << ", ";
-	cout << "id:" << P.id << "}";
-	return os;
-}
-
-template<typename T>
-ostream & operator <<(ostream &os, const vector<T> &v){
-	os << "[";
-	forn(i, SIZE(v)){
-		if (i > 0) os << ",";
-		os << v[i];
-	}
-	return os << "]";
-}
-
-bool sortByX(Point p1, Point p2){ return p1.x < p2.x; }
-bool sortByY(Point p1, Point p2){ return p1.y < p2.y; }
-bool sortByZ(Point p1, Point p2){ return p1.z < p2.z; }
-bool sortByW(Point p1, Point p2){ return p1.w < p2.w; }
+bool sortByX(const Point &p1, const Point &p2){ return p1.x < p2.x; }
+bool sortByY(const Point &p1, const Point &p2){ return p1.y < p2.y; }
+bool sortByZ(const Point &p1, const Point &p2){ return p1.z < p2.z; }
+bool sortByW(const Point &p1, const Point &p2){ return p1.w < p2.w; }
 
 int res[MAX_N];
 
-void cdqz(int l, int r, vector<Point> &Pz){
-	if (l >= r) return ;
-	int m = (l+r)/2;
-	
-	vector<Point> Pl, Pr;
-	forsn(i, l, m+1) Pl.pb(Pz[i]);
-	forsn(i, m+1, r+1) Pr.pb(Pz[i]);
-	cdqz(0, SIZE(Pl)-1, Pl);
-	cdqz(0, SIZE(Pr)-1, Pr);
-	
-	for (Point &p : Pl) if (p.isUsablePoint()) T.makeUpdate(p.w, 1);
-	for (Point p : Pr) if (p.isUsableQuery()) res[p.id] += T.makeQuery(p.w);
-	for (Point &p : Pl)if (p.isUsablePoint()) T.makeUpdate(p.w, -1);
+struct Data{
+	vector<Point> sortedPoints;
+	vb isPoint;
+};
+
+template<typename Compare>
+Data merge(vector<Point> &L, vector<Point> &R, Compare cmp){
+	Data resSorted;
+	int i = 0, j = 0;
+	while (i < SIZE(L) || j < SIZE(R)){
+		if (i < SIZE(L) && j < SIZE(R) && cmp(L[i], R[j])){
+			resSorted.sortedPoints.pb(L[i++]);
+			resSorted.isPoint.pb(true);
+		} else if (i < SIZE(L) && j < SIZE(R) && cmp(R[j], L[i])){
+			resSorted.sortedPoints.pb(R[j++]);
+			resSorted.isPoint.pb(false);
+		} else if (i < SIZE(L)){
+			resSorted.sortedPoints.pb(L[i++]);
+			resSorted.isPoint.pb(true);
+		} else {
+			resSorted.sortedPoints.pb(R[j++]);
+			resSorted.isPoint.pb(false);
+		}
+	}
+	return resSorted;
 }
 
-void cdqy(int l, int r, vector<Point> &Py){
-	if (l >= r) return ;
+vector<Point> cdqy(int l, int r, vector<Point> &Py){
+	if (l == r) return {Py[l]};
+	if (l > r) return vector<Point>();
 	int m = (l+r)/2;
-	
-	vector<Point> Pl, Pr;
-	forsn(i, l, m+1) Pl.pb(Py[i]);
-	forsn(i, m+1, r+1) Pr.pb(Py[i]);
-	cdqy(0, SIZE(Pl)-1, Pl);
-	cdqy(0, SIZE(Pr)-1, Pr);
-	
-	vector<Point> Pz;
-	for (Point p : Pl) {
-		p.isPoint++;
-		Pz.pb(p);
+	vector<Point> L = cdqy(l, m, Py);
+	vector<Point> R = cdqy(m+1, r, Py);
+	Data d = merge(L, R, sortByZ);
+	int minW = MAX_N;
+	forn(i, SIZE(d.sortedPoints)){
+		if (d.isPoint[i] && d.sortedPoints[i].isUsablePoint()) minW = min(minW, d.sortedPoints[i].w);
+		else if (!d.isPoint[i] && d.sortedPoints[i].isUsableQuery()) res[d.sortedPoints[i].id] += (minW < d.sortedPoints[i].w);
 	}
-	
-	for (Point p : Pr) {
-		p.isQuery++;
-		Pz.pb(p);
-	}
-	sort(all(Pz), sortByZ);
-	cdqz(0, SIZE(Pz)-1, Pz);
+	return d.sortedPoints;
 }
 
-void cdqx(int l, int r, vector<Point> &Px){
-	if (l >= r) return ;
+vector<Point> cdqx(int l, int r, vector<Point> &Px){
+	if (l > r) return vector<Point>();
+	if (l == r) return {Px[l]};
 	int m = (l+r)/2;
-	
-	vector<Point> Pl, Pr;
-	forsn(i, l, m+1) Pl.pb(Px[i]);
-	forsn(i, m+1, r+1) Pr.pb(Px[i]);
-	cdqx(0, SIZE(Pl)-1, Pl);
-	cdqx(0, SIZE(Pr)-1, Pr);
-
-	vector<Point> Py;
-	for (Point p : Pl) {
-		p.isPoint++;
-		Py.pb(p);
-	}
-	
-	for (Point p : Pr) {
-		p.isQuery++;
-		Py.pb(p);
-	}
-	
-	sort(all(Py), sortByY);
+	vector<Point> L = cdqx(l, m, Px), R = cdqx(m+1, r, Px);
+	Data d = merge(L, R, sortByY);
+	vector<Point> Py = d.sortedPoints;
+	forn(i, SIZE(d.sortedPoints)) Py[i].isPoint += (d.isPoint[i]);
+	forn(i, SIZE(d.sortedPoints)) Py[i].isQuery += (!d.isPoint[i]);
 	cdqy(0, SIZE(Py)-1, Py);
+	return d.sortedPoints;
 }
 
 int main(){
